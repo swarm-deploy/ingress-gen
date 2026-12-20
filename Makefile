@@ -21,6 +21,7 @@ lint:
 
 check: lint test build
 	bash scripts/check-cli.sh "$(CURDIR)/bin/ingress-gen"
+	bash scripts/check-action.sh
 
 e2e:
 	bash scripts/e2e.sh "$(IMAGE)" "$(NGINX_IMAGE)" "$(GO)"

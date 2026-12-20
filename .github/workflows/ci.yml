@@ -61,21 +61,21 @@ jobs:
           stacks: consumer inputs/stacks.yaml
           template: consumer inputs/custom.conf.tmpl
           output: consumer inputs/custom result.conf
-          check: 'true'
+          mode: check
       - uses: ./implementation
         id: stale
         continue-on-error: true
         with:
           config: consumer inputs/services.yaml
           output: consumer inputs/stale.conf
-          check: 'true'
+          mode: check
       - uses: ./implementation
         id: missing
         continue-on-error: true
         with:
           config: consumer inputs/services.yaml
           output: consumer inputs/missing.conf
-          check: 'true'
+          mode: check
       - uses: ./implementation
         id: template
         continue-on-error: true
