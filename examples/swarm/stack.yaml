@@ -1,0 +1,82 @@
+version: '3.9'
+services:
+  nginx:
+    image: nginx:1.31.11-alpine
+    command:
+      - /bin/sh
+      - -ec
+      - umask 077; chmod 0700 /control; exec nginx -l unix:/control/nginx.sock -g 'daemon off;'
+    ports:
+      - target: 80
+        published: 80
+        mode: host
+      - target: 443
+        published: 443
+        mode: host
+    networks: [routes]
+    configs:
+      - source: bootstrap
+        target: /etc/nginx/nginx.conf
+    volumes:
+      - nginx-runtime:/runtime:ro
+      - nginx-control:/control
+    deploy:
+      replicas: 1
+      placement:
+        constraints: ['node.id == ${INGRESS_NODE_ID}']
+
+  export:
+    image: ${INGRESS_JOB_IMAGE:-ingress-gen:local}
+    command: [nginx, export]
+    networks: [routes]
+    volumes:
+      - nginx-runtime:/runtime
+      - nginx-control:/control
+    configs:
+      - source: routes
+        target: /input/nginx.generated.conf
+    secrets:
+      - source: certificate
+        target: default.pem
+        mode: 0400
+    environment:
+      SWARM_STACK_NAME: ingress_demo
+      SWARM_SERVICE_ID: '{{.Service.ID}}'
+      SWARM_SERVICE_NAME: '{{.Service.Name}}'
+      SWARM_TASK_ID: '{{.Task.ID}}'
+      SWARM_TASK_NAME: '{{.Task.Name}}'
+      SWARM_TASK_SLOT: '{{.Task.Slot}}'
+      SWARM_NODE_ID: '{{.Node.ID}}'
+      SWARM_NODE_NAME: '{{.Node.Hostname}}'
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_PROTOCOL: ${OTEL_EXPORTER_OTLP_PROTOCOL:-grpc}
+    deploy:
+      mode: replicated-job
+      replicas: 1
+      restart_policy:
+        condition: none
+      placement:
+        constraints: ['node.id == ${INGRESS_NODE_ID}']
+
+  demo:
+    image: nginx:1.31.11-alpine
+    networks:
+      routes:
+        aliases: [demo]
+
+networks:
+  routes:
+    driver: overlay
+volumes:
+  nginx-runtime:
+  nginx-control:
+configs:
+  bootstrap:
+    file: nginx.conf
+  routes:
+    external: true
+    name: ${INGRESS_CONFIG_NAME:-ingress-demo-routes-a}
+secrets:
+  certificate:
+    external: true
+    name: ${INGRESS_SECRET_NAME:-ingress-demo-cert-a}
