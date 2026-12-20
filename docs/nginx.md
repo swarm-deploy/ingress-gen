@@ -46,6 +46,34 @@ A lost response triggers one retry on the same staged revision if the deadline p
 
 A lock coordinates jobs on one local volume. It does not coordinate across nodes. Keep nginx and export pinned to the same explicit node ID and retain both volumes until migration is complete. For a deliberate move, start nginx and provision a new export job execution on the destination. A previously completed job does not populate new volumes by itself.
 
+## Certificate rotation
+
+The [complete Swarm example](../examples/swarm/stack.yaml) starts with the external Secret `ingress-demo-cert-a` mounted as `default.pem`. To test rotation after the initial deployment, create a replacement certificate and Secret:
+
+```sh
+bash examples/swarm/cert.sh "$cert_dir" b 102
+docker secret create ingress-demo-cert-b "$cert_dir/b.pem"
+```
+
+Replace the Secret reference on the completed export service. The service update starts a new job iteration:
+
+```sh
+docker service update --secret-rm ingress-demo-cert-a \
+  --secret-add source=ingress-demo-cert-b,target=default.pem,mode=0400 \
+  ingress_demo_export
+docker service ps ingress_demo_export
+```
+
+nginx keeps serving the previous confirmed revision until the new certificate and configuration validate and the reload succeeds. A failed reload follows the rollback behavior described above. Verify the certificate served by nginx:
+
+```sh
+openssl s_client -connect 127.0.0.1:443 -servername example.org \
+  -verify_hostname example.org -verify_return_error -CAfile "$cert_dir/ca.pem" </dev/null |
+  openssl x509 -noout -serial
+```
+
+The example reports serial `66` in hexadecimal. In production, use a unique external Docker Secret for each certificate version and set `INGRESS_SECRET_NAME` to the active name before a later stack deploy.
+
 ## Telemetry
 
 The export job automatically records full traces when `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set and `OTEL_SDK_DISABLED` is false or unset. The default OTLP transport is gRPC. `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` accept `grpc` or `http/protobuf`, with trace-specific settings taking precedence. Standard OpenTelemetry endpoint, header and TLS settings are read by the SDK. Configure HTTPS and credentials for the collector as needed.
