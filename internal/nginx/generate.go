@@ -14,7 +14,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/swarm-deploy/ingress-gen/pkg/ingress"
+	"github.com/swarm-deploy/ingress-gen/pkg/httproutes"
 )
 
 //go:embed nginx.conf.tmpl
@@ -65,8 +65,8 @@ type Location struct {
 }
 
 // Generate validates and renders the fragment into memory.
-func Generate(services ingress.Services, templatePath string) ([]byte, error) {
-	if err := ingress.Validate(services); err != nil {
+func Generate(services httproutes.Services, templatePath string) ([]byte, error) {
+	if err := httproutes.Validate(services); err != nil {
 		return nil, err
 	}
 	name, body := "embedded nginx.conf.tmpl", defaultTemplate
@@ -95,7 +95,7 @@ func Generate(services ingress.Services, templatePath string) ([]byte, error) {
 	return output.Bytes(), nil
 }
 
-func buildModel(services ingress.Services) Model {
+func buildModel(services httproutes.Services) Model {
 	var model Model
 	hosts := make(map[string]*Server)
 	for _, name := range slices.Sorted(maps.Keys(services)) {
@@ -149,12 +149,12 @@ func buildModel(services ingress.Services) Model {
 	return model
 }
 
-func locations(route ingress.Route, path, upstream string) []Location {
+func locations(route httproutes.Route, path, upstream string) []Location {
 	base := Location{Path: path, Rewrite: route.Rewrite, Redirect: route.Redirect, Upstream: upstream}
 	if route.Redirect != "" {
 		base.Upstream = ""
 	}
-	if route.PathType == ingress.Exact {
+	if route.PathType == httproutes.Exact {
 		base.Exact = true
 		if base.Path == "" {
 			base.Path = "/"

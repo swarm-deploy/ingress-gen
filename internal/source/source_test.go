@@ -6,14 +6,14 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/swarm-deploy/ingress-gen/pkg/ingress"
+	"github.com/swarm-deploy/ingress-gen/pkg/httproutes"
 )
 
 func TestInvalidSource(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name string
-		read func(string) (ingress.Services, error)
+		read func(string) (httproutes.Services, error)
 		data string
 		want string
 	}{

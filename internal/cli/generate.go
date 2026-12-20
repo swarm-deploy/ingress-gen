@@ -9,15 +9,15 @@ import (
 
 	"github.com/swarm-deploy/ingress-gen/internal/nginx"
 	"github.com/swarm-deploy/ingress-gen/internal/source"
-	"github.com/swarm-deploy/ingress-gen/pkg/ingress"
+	"github.com/swarm-deploy/ingress-gen/pkg/httproutes"
 )
 
 func generate(options map[string]string, out io.Writer) error {
 	path := ""
-	var load func(string) (ingress.Services, error)
+	var load func(string) (httproutes.Services, error)
 	for _, item := range []struct {
 		name string
-		read func(string) (ingress.Services, error)
+		read func(string) (httproutes.Services, error)
 	}{
 		{"config", source.Standalone}, {"compose", source.Compose}, {"stacks", source.Stacks},
 	} {

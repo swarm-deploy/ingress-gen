@@ -1,5 +1,5 @@
-// Package ingress defines and validates service HTTP routing metadata.
-package ingress
+// Package httproutes defines and validates service HTTP routing metadata.
+package httproutes
 
 import (
 	"fmt"

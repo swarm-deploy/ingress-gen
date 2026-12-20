@@ -1,6 +1,7 @@
 FROM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
+COPY pkg/httproutes/go.mod ./pkg/httproutes/go.mod
 RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal

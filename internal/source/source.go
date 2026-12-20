@@ -10,14 +10,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/swarm-deploy/ingress-gen/pkg/ingress"
+	"github.com/swarm-deploy/ingress-gen/pkg/httproutes"
 	"go.yaml.in/yaml/v3"
 )
 
 // Standalone loads a services.yaml file.
-func Standalone(path string) (ingress.Services, error) {
+func Standalone(path string) (httproutes.Services, error) {
 	var file struct {
-		Services ingress.Services `yaml:"services"`
+		Services httproutes.Services `yaml:"services"`
 	}
 	if err := decode(path, &file, true); err != nil {
 		return nil, err
@@ -29,12 +29,12 @@ func Standalone(path string) (ingress.Services, error) {
 }
 
 // Compose loads routing labels from services in a Compose file.
-func Compose(path string) (ingress.Services, error) {
+func Compose(path string) (httproutes.Services, error) {
 	return readCompose(path, "")
 }
 
 // Stacks loads routing labels from the referenced stack Compose files.
-func Stacks(path string) (ingress.Services, error) {
+func Stacks(path string) (httproutes.Services, error) {
 	var file struct {
 		Stacks []struct {
 			Name        string `yaml:"name"`
@@ -47,7 +47,7 @@ func Stacks(path string) (ingress.Services, error) {
 	if file.Stacks == nil {
 		return nil, fmt.Errorf("%s: expected stacks sequence", path)
 	}
-	services := make(ingress.Services)
+	services := make(httproutes.Services)
 	names := make(map[string]bool)
 	for _, stack := range file.Stacks {
 		if stack.Name == "" || stack.ComposeFile == "" || filepath.IsAbs(stack.ComposeFile) ||
@@ -73,7 +73,7 @@ func Stacks(path string) (ingress.Services, error) {
 	return services, nil
 }
 
-func readCompose(path, prefix string) (ingress.Services, error) {
+func readCompose(path, prefix string) (httproutes.Services, error) {
 	var file struct {
 		Services map[string]struct {
 			Deploy struct {
@@ -87,9 +87,9 @@ func readCompose(path, prefix string) (ingress.Services, error) {
 	if file.Services == nil {
 		return nil, fmt.Errorf("%s: expected services mapping", path)
 	}
-	services := make(ingress.Services)
+	services := make(httproutes.Services)
 	for name, data := range file.Services {
-		service, err := ingress.ParseLabels(data.Deploy.Labels)
+		service, err := httproutes.ParseLabels(data.Deploy.Labels)
 		if err != nil {
 			return nil, fmt.Errorf("%s: service %q: %w", path, name, err)
 		}

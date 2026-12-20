@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/swarm-deploy/ingress-gen/internal/shared/tracing"
-	"github.com/swarm-deploy/ingress-gen/pkg/ingress"
+	"github.com/swarm-deploy/ingress-gen/pkg/httproutes"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -126,7 +126,7 @@ func (e *Exporter) read(ctx context.Context, config, certs string) (files map[st
 		if !ok {
 			continue
 		}
-		if !ingress.ValidCertName(alias) || !entry.Type().IsRegular() {
+		if !httproutes.ValidCertName(alias) || !entry.Type().IsRegular() {
 			return nil, errors.New("TLS directory contains a PEM with an invalid alias or file type")
 		}
 		pem, err := e.readCertificate(ctx, certs, alias)

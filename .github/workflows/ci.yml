@@ -19,6 +19,7 @@ jobs:
           install-mode: goinstall
       - run: make check
       - run: go test -race ./...
+      - run: go -C pkg/httproutes test -race ./...
       - run: git diff --check
   swarm:
     runs-on: ubuntu-latest

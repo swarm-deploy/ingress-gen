@@ -30,7 +30,7 @@ import (
 	"github.com/swarm-deploy/ingress-gen/internal/nginx"
 	"github.com/swarm-deploy/ingress-gen/internal/source"
 	"github.com/swarm-deploy/ingress-gen/internal/testcert"
-	"github.com/swarm-deploy/ingress-gen/pkg/ingress"
+	"github.com/swarm-deploy/ingress-gen/pkg/httproutes"
 )
 
 const generated = "/input/nginx.generated.conf"
@@ -429,7 +429,7 @@ func TestSwarmRotation(t *testing.T) {
 	services, err := source.Standalone("../examples/routes/services.yaml")
 	require.NoError(t, err)
 	// Exercise server_names_hash with a name too long for a default 64-byte bucket.
-	services["legacy"] = ingress.Service{Routes: map[string]ingress.Route{
+	services["legacy"] = httproutes.Service{Routes: map[string]httproutes.Route{
 		"long": {URL: "http://customer-portal-staging-europe-west.internal.example.org", Redirect: "https://example.org"},
 	}}
 	defaultConfig := f.render(services, "")
@@ -553,11 +553,11 @@ var hostnames = []string{
 	"internal.example.org", "*.internal.example.org",
 }
 
-func sourceRoute(url, rewrite string) ingress.Route {
-	return ingress.Route{URL: url, Rewrite: rewrite}
+func sourceRoute(url, rewrite string) httproutes.Route {
+	return httproutes.Route{URL: url, Rewrite: rewrite}
 }
 
-func (f *fixture) render(services ingress.Services, template string) []byte {
+func (f *fixture) render(services httproutes.Services, template string) []byte {
 	f.t.Helper()
 	// The echo image listens on one port; use the production routes and
 	// target that port for every backend in the isolated overlay.

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/swarm-deploy/ingress-gen/internal/source"
-	"github.com/swarm-deploy/ingress-gen/pkg/ingress"
+	"github.com/swarm-deploy/ingress-gen/pkg/httproutes"
 )
 
 func TestGenerateGolden(t *testing.T) {
@@ -18,7 +18,7 @@ func TestGenerateGolden(t *testing.T) {
 	require.NoError(t, err)
 	for _, caseData := range []struct {
 		file string
-		read func(string) (ingress.Services, error)
+		read func(string) (httproutes.Services, error)
 	}{
 		{"services.yaml", source.Standalone}, {"compose.yaml", source.Compose}, {"stacks.yaml", source.Stacks},
 	} {

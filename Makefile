@@ -11,10 +11,13 @@ build:
 
 test:
 	$(GO) test ./...
+	$(GO) -C pkg/httproutes test ./...
 
 lint:
 	$(GOLANGCI_LINT) run
 	$(GOLANGCI_LINT) fmt --diff
+	cd pkg/httproutes && $(GOLANGCI_LINT) run
+	cd pkg/httproutes && $(GOLANGCI_LINT) fmt --diff
 
 check: lint test build
 	bash scripts/check-cli.sh "$(CURDIR)/bin/ingress-gen"
