@@ -47,7 +47,13 @@ func (e *Exporter) Export(ctx context.Context, config, certs, output string) err
 	if err != nil {
 		return err
 	}
-	e.prune(ctx, v, previous, active)
+	// An interrupted export may have left nginx unable to start its Control API.
+	if active != previous {
+		if err := e.rollback(ctx, v, previous, active, true); err != nil {
+			return err
+		}
+	}
+	e.prune(ctx, v, previous)
 	if err := e.control.wait(ctx); err != nil {
 		return err
 	}
@@ -56,7 +62,7 @@ func (e *Exporter) Export(ctx context.Context, config, certs, output string) err
 		return err
 	}
 	if err := e.activate(ctx, v, previous, next); err != nil {
-		e.prune(ctx, v, previous, active)
+		e.prune(ctx, v, previous)
 		return err
 	}
 	for attempt := 1; attempt <= 2; attempt++ {

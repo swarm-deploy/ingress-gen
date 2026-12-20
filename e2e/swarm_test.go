@@ -428,6 +428,10 @@ func TestSwarmRotation(t *testing.T) {
 	f.cli(nil, "exec", before.Container, "test", "!", "-e", "/runtime/current")
 	services, err := source.Standalone("../examples/routes/services.yaml")
 	require.NoError(t, err)
+	// Exercise server_names_hash with a name too long for a default 64-byte bucket.
+	services["legacy"] = ingress.Service{Routes: map[string]ingress.Route{
+		"long": {URL: "http://customer-portal-staging-europe-west.internal.example.org", Redirect: "https://example.org"},
+	}}
 	defaultConfig := f.render(services, "")
 	bootstrap := f.config("initial", generated, defaultConfig)
 	pemA := f.ca.Issue(t, 101, hostnames...)
@@ -615,6 +619,7 @@ func (f *fixture) checkRoutes() {
 		{"http", "unknown.example.org", "/", "", 404},
 		{"http", "api.example.org", "/tg/as?q=1", "https://api.example.org/tg/as?q=1", 301},
 		{"http", "old.example.org", "/old?q=1", "https://example.org", 302},
+		{"http", "customer-portal-staging-europe-west.internal.example.org", "/", "https://example.org", 302},
 		{"http", "legacy.example.org", "/old?q=1", "https://example.org", 302},
 	} {
 		resp, err := f.request(test.scheme, test.host, test.uri, "GET", "")

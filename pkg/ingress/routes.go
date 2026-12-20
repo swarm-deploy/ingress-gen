@@ -59,6 +59,7 @@ func ValidCertName(name string) bool { return identifier.MatchString(name) }
 // Validate checks all routes and reserves their generated matching paths.
 func Validate(services Services) error {
 	hosts := make(map[string]*hostRoutes)
+	var redirects []*redirect
 	for _, name := range slices.Sorted(maps.Keys(services)) {
 		service := services[name]
 		if !validDNS(name, true) {
@@ -72,21 +73,46 @@ func Validate(services Services) error {
 			if !identifier.MatchString(id) {
 				return fmt.Errorf("service %q route %q: invalid identifier", name, id)
 			}
-			if err := validateRoute(hosts, service.Port, route); err != nil {
+			var dest *redirect
+			if route.Redirect != "" {
+				target, err := parseURL(route.Redirect, true)
+				if err != nil {
+					return fmt.Errorf("service %q route %q: redirect: %w", name, id, err)
+				}
+				dest = &redirect{service: name, id: id, target: target}
+				redirects = append(redirects, dest)
+			}
+			if err := validateRoute(hosts, service.Port, route, dest); err != nil {
 				return fmt.Errorf("service %q route %q: %w", name, id, err)
 			}
+		}
+	}
+	// A later service may own a more specific hostname or location.
+	for _, dest := range redirects {
+		if matchRedirect(hosts, dest.target) == dest {
+			return fmt.Errorf("service %q route %q: redirect: destination returns to this route", dest.service, dest.id)
 		}
 	}
 	return nil
 }
 
+type redirect struct {
+	service, id string
+	target      *url.URL
+}
+
+type location struct {
+	exact    bool
+	redirect *redirect
+}
+
 type hostRoutes struct {
 	scheme string
 	cert   string
-	paths  map[string]bool
+	paths  map[string]location
 }
 
-func validateRoute(hosts map[string]*hostRoutes, port int, route Route) error {
+func validateRoute(hosts map[string]*hostRoutes, port int, route Route, dest *redirect) error {
 	u, err := parseURL(route.URL, false)
 	if err != nil {
 		return fmt.Errorf("url: %w", err)
@@ -94,8 +120,13 @@ func validateRoute(hosts map[string]*hostRoutes, port int, route Route) error {
 	if route.PathType != "" && route.PathType != Prefix && route.PathType != Exact {
 		return fmt.Errorf("pathType: expected prefix or exact")
 	}
-	if err := validateTarget(u, port, route); err != nil {
-		return err
+	switch {
+	case dest == nil && port == 0:
+		return fmt.Errorf("port: proxy route requires a port in 1–65535")
+	case dest != nil && route.Rewrite != "":
+		return fmt.Errorf("redirect: cannot be combined with rewrite")
+	case route.Rewrite != "" && !validPath(route.Rewrite):
+		return fmt.Errorf("rewrite: expected a safe absolute path")
 	}
 	cert := route.CertName
 	if u.Scheme == "http" && cert != "" {
@@ -109,7 +140,7 @@ func validateRoute(hosts map[string]*hostRoutes, port int, route Route) error {
 	}
 	host := hosts[u.Host]
 	if host == nil {
-		host = &hostRoutes{scheme: u.Scheme, cert: cert, paths: make(map[string]bool)}
+		host = &hostRoutes{scheme: u.Scheme, cert: cert, paths: make(map[string]location)}
 		hosts[u.Host] = host
 	}
 	if host.scheme != u.Scheme {
@@ -118,39 +149,39 @@ func validateRoute(hosts map[string]*hostRoutes, port int, route Route) error {
 	if host.cert != cert {
 		return fmt.Errorf("certName: conflicting certificates on %s", u.Host)
 	}
-	for _, location := range locationPaths(u.Path, route.PathType) {
-		path := strings.TrimPrefix(location, "=")
-		if host.paths[path] {
-			return fmt.Errorf("url: conflicting location %s on %s", location, u.Host)
+	for _, match := range locationPaths(u.Path, route.PathType) {
+		path, exact := strings.CutPrefix(match, "=")
+		if _, exists := host.paths[path]; exists {
+			return fmt.Errorf("url: conflicting location %s on %s", match, u.Host)
 		}
-		host.paths[path] = true
+		host.paths[path] = location{exact: exact, redirect: dest}
 	}
 	return nil
 }
 
-func validateTarget(u *url.URL, port int, route Route) error {
-	if route.Redirect == "" {
-		if port == 0 {
-			return fmt.Errorf("port: proxy route requires a port in 1–65535")
+// matchRedirect follows nginx's exact host, longest wildcard and location precedence.
+// HTTPS servers also reserve their HTTP hostname for the automatic upgrade.
+func matchRedirect(hosts map[string]*hostRoutes, target *url.URL) *redirect {
+	name := target.Host
+	host := hosts[name]
+	for host == nil || (target.Scheme == "https" && host.scheme != "https") {
+		suffix := strings.IndexByte(name, '.')
+		if suffix < 0 {
+			return nil
 		}
-		if route.Rewrite != "" && !validPath(route.Rewrite) {
-			return fmt.Errorf("rewrite: expected a safe absolute path")
+		name = name[suffix+1:]
+		host = hosts["*."+name]
+	}
+	if match, ok := host.paths[target.Path]; ok {
+		return match.redirect
+	}
+	// Generated prefix locations always end in a slash.
+	for path := strings.TrimSuffix(target.Path, "/"); path != ""; {
+		slash := strings.LastIndexByte(path, '/')
+		if match, ok := host.paths[path[:slash+1]]; ok && !match.exact {
+			return match.redirect
 		}
-		return nil
-	}
-	if route.Rewrite != "" {
-		return fmt.Errorf("redirect: cannot be combined with rewrite")
-	}
-	target, err := parseURL(route.Redirect, true)
-	if err != nil {
-		return fmt.Errorf("redirect: %w", err)
-	}
-	for _, location := range locationPaths(u.Path, route.PathType) {
-		matches := location == "="+target.Path ||
-			(!strings.HasPrefix(location, "=") && strings.HasPrefix(target.Path, location))
-		if matches && u.Host == target.Host && (u.Scheme == target.Scheme || u.Scheme == "https") {
-			return fmt.Errorf("redirect: destination returns to this route")
-		}
+		path = path[:slash]
 	}
 	return nil
 }

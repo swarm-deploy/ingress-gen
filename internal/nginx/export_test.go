@@ -113,6 +113,40 @@ func TestExportRecovery(t *testing.T) {
 	}
 }
 
+func TestInterruptedPublicationBeforeControlReady(t *testing.T) {
+	t.Parallel()
+	for _, confirmed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("confirmed=%t", confirmed), func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			v, err := openVolume(root)
+			require.NoError(t, err)
+			var previous string
+			if confirmed {
+				previous, err = v.stage(map[string][]byte{configName: []byte("server { listen 80; }")})
+				require.NoError(t, err)
+				require.NoError(t, v.confirm(previous))
+			}
+			bad, err := v.stage(map[string][]byte{configName: []byte("bad_directive;")})
+			require.NoError(t, err)
+			require.NoError(t, v.activate(bad))
+			input := filepath.Join(root, "requested.conf")
+			require.NoError(t, os.WriteFile(input, []byte("server { listen 81; }"), 0600))
+
+			// nginx cannot open its socket while the invalid revision is active.
+			ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+			defer cancel()
+			tracer := sdktrace.NewTracerProvider().Tracer("test")
+			exp := NewExporter(NewControl(filepath.Join(root, "missing.sock"), tracer), tracer)
+			require.ErrorIs(t, exp.Export(ctx, input, root, root), context.DeadlineExceeded)
+			saved, active, err := v.links()
+			require.NoError(t, err)
+			require.Equal(t, previous, saved)
+			require.Equal(t, previous, active)
+		})
+	}
+}
+
 func TestInterruptedPublicationConverges(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

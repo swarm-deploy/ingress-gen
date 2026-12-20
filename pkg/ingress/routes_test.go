@@ -45,6 +45,40 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+func TestRedirectResolution(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, from, to string
+		other          Route
+		loop           bool
+	}{
+		{"wildcard loop", "http://*.example.org", "http://www.example.org", Route{}, true},
+		{"exact host wins", "http://*.example.org", "http://www.example.org", Route{URL: "http://www.example.org"}, false},
+		{"longest wildcard wins", "http://*.example.org", "http://www.eu.example.org", Route{URL: "http://*.eu.example.org"}, false},
+		{"wildcard excludes apex", "http://*.example.org", "http://example.org", Route{}, false},
+		{"nested prefix", "https://example.org", "https://example.org/app/", Route{URL: "https://example.org/app"}, false},
+		{"exact path", "https://example.org", "https://example.org/app", Route{URL: "https://example.org/app", PathType: Exact}, false},
+		{"exact excludes children", "https://example.org", "https://example.org/app/x", Route{URL: "https://example.org/app/", PathType: Exact}, true},
+		{"segment boundary", "https://example.org", "https://example.org/apple", Route{URL: "https://example.org/app"}, true},
+		{"automatic HTTPS upgrade", "https://*.example.org", "http://www.example.org", Route{}, true},
+		{"HTTP only host does not serve TLS", "http://*.example.org", "https://www.example.org", Route{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			services := Services{"old": {Routes: map[string]Route{"root": {URL: tc.from, Redirect: tc.to}}}}
+			if tc.other.URL != "" {
+				services["web"] = Service{Port: 80, Routes: map[string]Route{"app": tc.other}}
+			}
+			err := Validate(services)
+			if tc.loop {
+				require.ErrorContains(t, err, `service "old" route "root": redirect: destination returns to this route`)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
 func TestRouteInteractions(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
