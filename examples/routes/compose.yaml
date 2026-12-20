@@ -1,0 +1,45 @@
+services:
+  web_frontend:
+    image: nginx:1.31.11-alpine
+    deploy:
+      labels:
+        - "http.port=5173"
+        - "http.routes.main.url=https://example.org"
+        - "http.routes.www.url=https://www.example.org"
+        - "http.routes.old.url=http://old.example.org"
+        - "http.routes.old.redirect=https://example.org"
+        - "http.routes.legacy.url=http://legacy.example.org"
+        - "http.routes.legacy.redirect=https://example.org"
+  web_gateway:
+    image: nginx:1.31.11-alpine
+    deploy:
+      labels:
+        http.port: "8000"
+        http.routes.web.url: "https://api.example.org/web"
+        http.routes.web.rewrite: "/"
+  seo_content:
+    image: nginx:1.31.11-alpine
+    deploy:
+      labels:
+        - "http.port=8000"
+        - "http.routes.seo.url=https://api.example.org/seo"
+        - "http.routes.seo.rewrite=/"
+        - "http.routes.sitemap.url=https://example.org/sitemap.xml"
+        - "http.routes.sitemap.pathType=exact"
+        - "http.routes.sitemap.rewrite=/sitemaps/sitemap.xml"
+        - "http.routes.sitemaps.url=https://example.org/sitemaps"
+  assistants_gateway:
+    image: nginx:1.31.11-alpine
+    deploy:
+      labels:
+        http.port: "8080"
+        http.routes.webhook.url: "https://api.example.org/tg/as"
+        http.routes.webhook.rewrite: "/"
+  infra-gate_pomerium:
+    image: nginx:1.31.11-alpine
+    deploy:
+      labels:
+        - "http.port=8080"
+        - "http.routes.gate.url=https://gate.example.org"
+        - "http.routes.internal.url=https://internal.example.org"
+        - "http.routes.wildcard.url=https://*.internal.example.org"

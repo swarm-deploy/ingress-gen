@@ -1,0 +1,12 @@
+services:
+  content:
+    image: nginx:1.31.11-alpine
+    deploy:
+      labels:
+        - "http.port=8000"
+        - "http.routes.seo.url=https://api.example.org/seo"
+        - "http.routes.seo.rewrite=/"
+        - "http.routes.sitemap.url=https://example.org/sitemap.xml"
+        - "http.routes.sitemap.pathType=exact"
+        - "http.routes.sitemap.rewrite=/sitemaps/sitemap.xml"
+        - "http.routes.sitemaps.url=https://example.org/sitemaps"
