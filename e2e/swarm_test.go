@@ -43,6 +43,7 @@ type fixture struct {
 	nginxImage, jobImage, backendImage, endpoint string
 	httpPort, tlsPort                            uint32
 	ca                                           testcert.CA
+	bridge                                       bool
 	services                                     []func(context.Context) error
 	resources                                    []func(context.Context) error
 }
@@ -77,10 +78,11 @@ func newFixture(t *testing.T) *fixture {
 	f.node = strings.TrimSpace(f.cli(nil, "info", "--format", "{{.Swarm.NodeID}}"))
 	f.runtime, f.control = f.prefix+"-runtime", f.prefix+"-control"
 	var err error
-	if os.Getenv("INGRESS_E2E_NETWORK_DRIVER") == "bridge" {
+	f.bridge = os.Getenv("INGRESS_E2E_NETWORK_DRIVER") == "bridge"
+	if f.bridge {
 		// A Swarm-scoped bridge supports the same one-node job checks when
 		// the local Docker kernel cannot create a VXLAN device.
-		f.network = strings.TrimSpace(f.cli(nil, "network", "create", "--driver", "bridge", "--scope", "swarm", f.prefix))
+		f.network = strings.TrimSpace(f.cli(nil, "network", "create", "--driver", "bridge", "--scope", "swarm", "--attachable", f.prefix))
 	} else {
 		f.network, err = f.docker.Network().CreateSwarmOverlay(ctx, f.prefix)
 		require.NoError(t, err)
@@ -205,6 +207,15 @@ func (f *fixture) startJob(config *swarm.ConfigReference, secret *swarm.SecretRe
 func (f *fixture) startBackends() {
 	f.t.Helper()
 	for _, name := range []string{"web_frontend", "seo_content", "assistants_gateway", "infra-gate_pomerium"} {
+		if f.bridge {
+			// A Swarm-scoped bridge does not publish DNS names for its Swarm tasks.
+			id := strings.TrimSpace(f.cli(nil, "run", "--detach", "--name", f.prefix+"-"+name,
+				"--network", f.network, "--network-alias", name, "--env", "BACKEND="+name, f.backendImage))
+			f.services = append(f.services, func(ctx context.Context) error {
+				return exec.CommandContext(ctx, "docker", "rm", "-f", id).Run()
+			})
+			continue
+		}
 		id := f.deploy(name, f.backendImage, swarm.ContainerSpec{Env: []string{"BACKEND=" + name}}, false)
 		ctx, cancel := context.WithTimeout(f.ctx, 20*time.Second)
 		_, err := f.docker.Service().WaitRunningTasks(ctx, id, 1)
@@ -443,11 +454,15 @@ func TestSwarmRotation(t *testing.T) {
 	checkLong = f.hold()
 	service := services["assistants_gateway"]
 	service.Routes["new"] = sourceRoute("https://api.example.org/added", "/new")
+	service.Routes["versioned"] = sourceRoute("https://api.example.org/versioned", "/v2/")
 	updated := f.config("routes", generated, f.render(services, "../examples/routes/custom.conf.tmpl"))
 	f.updateConfig(job, bootstrap, updated)
 	third := f.waitJob(job, &second, true)
 	f.awaitHTTPS("/added", 102, 200)
 	f.strictProxy("api.example.org", "/added", "GET", "", "/new", "assistants_gateway")
+	f.strictProxy("api.example.org", "/versioned", "POST", "payload", "/v2/", "assistants_gateway")
+	f.strictProxy("api.example.org", "/versioned/", "POST", "payload", "/v2/", "assistants_gateway")
+	f.strictProxy("api.example.org", "/versioned/foo?x=1", "POST", "payload", "/v2/foo?x=1", "assistants_gateway")
 	require.Equal(t, before, f.identity(nginxID))
 	f.cli(nil, "exec", before.Container, "nginx", "-t")
 	checkLong()
@@ -598,6 +613,8 @@ func (f *fixture) checkRoutes() {
 	}
 	_, err := f.request("https", "unknown.example.org", "/", "GET", "")
 	require.Error(f.t, err)
+	_, err = f.request("https", "deep.grafana.internal.example.org", "/", "GET", "")
+	require.ErrorContains(f.t, err, "certificate is valid for")
 	ws, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp",
 		net.JoinHostPort(f.endpoint, strconv.FormatUint(uint64(f.tlsPort), 10)),
 		&tls.Config{ServerName: "api.example.org", RootCAs: f.ca.Roots, MinVersion: tls.VersionTLS12})

@@ -22,6 +22,7 @@ func main() {
 				websocket(rw)
 			}
 		case r.URL.Path == "/hold":
+			w.Header().Set("X-Accel-Buffering", "no")
 			_, _ = fmt.Fprint(w, "started\n")
 			w.(http.Flusher).Flush()
 			select {
