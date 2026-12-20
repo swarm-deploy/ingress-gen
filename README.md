@@ -67,10 +67,12 @@ Set `OTEL_EXPORTER_OTLP_ENDPOINT` before deploying to opt into tracing, and use 
 
 ## GitHub Action
 
+The default mode is `generate`. If you used `check: 'true'` in an earlier workflow, replace it with `mode: check` when upgrading.
+
 After checking out your infrastructure files, generate or update an output file.
 
 ```yaml
-- uses: swarm-deploy/ingress-gen@v0.1.0
+- uses: swarm-deploy/ingress-gen@main
   with:
     compose: docker-compose.yaml
     output: infra/nginx.generated.conf
@@ -79,12 +81,12 @@ After checking out your infrastructure files, generate or update an output file.
 Verify a tracked output without modifying it.
 
 ```yaml
-- uses: swarm-deploy/ingress-gen@v0.1.0
+- uses: swarm-deploy/ingress-gen@main
   with:
     stacks: stacks.yaml
     template: infra/nginx.conf.tmpl
     output: infra/nginx.generated.conf
-    check: 'true'
+    mode: check
 ```
 
 To commit changes on a branch push, give the job write access and keep the checkout credentials.
@@ -104,10 +106,10 @@ jobs:
         with:
           stacks: stacks.yaml
           output: infra/nginx.generated.conf
-          auto-commit: 'true'
+          mode: auto-commit
 ```
 
-The action commits only a changed `output` as `github-actions[bot]` and pushes to the triggering branch on `origin`. For same-repository pull requests, check out `${{ github.event.pull_request.head.sha }}` so the action can push to the PR branch. Use `check` alone for forks. Leave `auto-commit` off when using `check`.
+The action commits only a changed `output` as `github-actions[bot]` and pushes to the triggering branch on `origin`. For same-repository pull requests, check out `${{ github.event.pull_request.head.sha }}` so the action can push to the PR branch. Use `mode: check` for forks.
 
 To run a project-specific check such as `nginx -t`, set `validate: scripts/validate-nginx.sh`. The action runs `bash scripts/validate-nginx.sh <output>` from the checkout root after generation or successful comparison. A nonzero exit stops the action before it stages the file.
 
@@ -118,9 +120,8 @@ To run a project-specific check such as `nginx -t`, set `validate: scripts/valid
 | `stacks` | Stack index |
 | `template` | Local template path, with the embedded template used by default |
 | `output` | Output path within the consumer checkout, default `nginx.generated.conf` |
-| `check` | `false` writes output and `true` verifies exact bytes, default `false` |
+| `mode` | `generate` writes the file (default), `check` compares exact bytes without writing, and `auto-commit` generates, commits and pushes changes |
 | `validate` | Optional path to a Bash validation script |
-| `auto-commit` | Commit and push a changed output, default `false` |
 
 Supply one source. Paths are relative to the consumer checkout. Stack Compose paths are relative to the stack index. Check mode reports a regeneration command if the output is missing or different.
 

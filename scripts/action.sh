@@ -17,18 +17,13 @@ fi
 if [[ -n $INPUT_TEMPLATE ]]; then
     args+=("--template=$INPUT_TEMPLATE")
 fi
-if [[ $INPUT_CHECK != true && $INPUT_CHECK != false ]]; then
-    echo 'check must be true or false.' >&2
-    exit 1
-fi
-if [[ $INPUT_AUTO_COMMIT != true && $INPUT_AUTO_COMMIT != false ]]; then
-    echo 'auto-commit must be true or false.' >&2
-    exit 1
-fi
-if [[ $INPUT_CHECK == true && $INPUT_AUTO_COMMIT == true ]]; then
-    echo 'check and auto-commit cannot both be true.' >&2
-    exit 1
-fi
+case "$INPUT_MODE" in
+    generate|check|auto-commit) ;;
+    *)
+        echo 'mode must be generate, check or auto-commit.' >&2
+        exit 1
+        ;;
+esac
 if [[ -z $INPUT_OUTPUT ]]; then
     echo 'output must be a nonempty path.' >&2
     exit 1
@@ -40,7 +35,7 @@ if [[ $target != "$GITHUB_WORKSPACE/"* ]]; then
     exit 1
 fi
 
-if [[ $INPUT_AUTO_COMMIT == true ]]; then
+if [[ $INPUT_MODE == auto-commit ]]; then
     ref=$GITHUB_REF
     sha=$GITHUB_SHA
     if [[ -n ${GITHUB_HEAD_REF:-} ]]; then
@@ -64,7 +59,7 @@ trap 'rm -rf -- "$scratch"' EXIT
     go build -mod=readonly -o "$scratch/ingress-gen" ./cmd/ingress-gen
 )
 
-if [[ $INPUT_CHECK == false ]]; then
+if [[ $INPUT_MODE != check ]]; then
     "$scratch/ingress-gen" "${args[@]}" "--output=$INPUT_OUTPUT"
 else
     "$scratch/ingress-gen" "${args[@]}" "--output=$scratch/expected.conf"
@@ -79,7 +74,7 @@ fi
 if [[ -n $INPUT_VALIDATE ]]; then
     bash -- "$INPUT_VALIDATE" "$INPUT_OUTPUT"
 fi
-if [[ $INPUT_AUTO_COMMIT == false ]]; then
+if [[ $INPUT_MODE != auto-commit ]]; then
     exit 0
 fi
 

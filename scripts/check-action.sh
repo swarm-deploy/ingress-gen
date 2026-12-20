@@ -7,7 +7,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 export GITHUB_ACTION_PATH="$root" GITHUB_WORKSPACE="$scratch/consumer" RUNNER_TEMP="$scratch"
 export GITHUB_REPOSITORY=example/consumer GITHUB_HEAD_REF='' GITHUB_REF=refs/heads/main
 export INPUT_CONFIG=services.yaml INPUT_COMPOSE='' INPUT_STACKS='' INPUT_TEMPLATE=''
-export INPUT_OUTPUT='nginx [1].conf' INPUT_CHECK=false INPUT_VALIDATE='' INPUT_AUTO_COMMIT=true
+export INPUT_OUTPUT='nginx [1].conf' INPUT_MODE=auto-commit INPUT_VALIDATE=''
 
 git init -q --bare "$scratch/origin"
 git init -q -b main "$GITHUB_WORKSPACE"
@@ -32,8 +32,13 @@ expect_failure() {
     test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
 }
 
-INPUT_CHECK=true expect_failure
-INPUT_AUTO_COMMIT=invalid expect_failure
+INPUT_MODE=invalid expect_failure
+INPUT_MODE=check expect_failure
+test ! -e "$INPUT_OUTPUT"
+INPUT_MODE=generate action
+cmp -- "$INPUT_OUTPUT" "$root/examples/routes/nginx.generated.conf"
+test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+test "$(git diff --cached --name-only)" = 'nginx 1.conf'
 printf 'exit 1\n' > reject.sh
 INPUT_VALIDATE=reject.sh expect_failure
 test -s "$INPUT_OUTPUT"
@@ -47,8 +52,8 @@ git show "origin/main:$INPUT_OUTPUT" | cmp - "$INPUT_OUTPUT"
 GITHUB_SHA=$(git rev-parse HEAD)
 action
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-INPUT_AUTO_COMMIT=false INPUT_CHECK=true action
-INPUT_AUTO_COMMIT=false INPUT_CHECK=true INPUT_VALIDATE=reject.sh expect_failure
+INPUT_MODE=check action
+INPUT_MODE=check INPUT_VALIDATE=reject.sh expect_failure
 
 git switch -q --detach
 export GITHUB_HEAD_REF=feature/routes PR_HEAD_REPO="$GITHUB_REPOSITORY" PR_HEAD_SHA="$GITHUB_SHA"
