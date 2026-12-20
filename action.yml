@@ -19,6 +19,12 @@ inputs:
   check:
     description: Compare against the output path without writing it
     default: 'false'
+  validate:
+    description: Bash script to validate the output before any commit
+    required: false
+  auto-commit:
+    description: Commit and push a changed output file to the triggering branch
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -34,5 +40,9 @@ runs:
         INPUT_TEMPLATE: ${{ inputs.template }}
         INPUT_OUTPUT: ${{ inputs.output }}
         INPUT_CHECK: ${{ inputs.check }}
+        INPUT_VALIDATE: ${{ inputs.validate }}
+        INPUT_AUTO_COMMIT: ${{ inputs.auto-commit }}
+        PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         GOWORK: 'off'
       run: bash "$GITHUB_ACTION_PATH/scripts/action.sh"

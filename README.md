@@ -87,6 +87,30 @@ Verify a tracked output without modifying it.
     check: 'true'
 ```
 
+To commit changes on a branch push, give the job write access and keep the checkout credentials.
+
+```yaml
+on:
+  push:
+    branches: [main]
+jobs:
+  nginx:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: swarm-deploy/ingress-gen@main
+        with:
+          stacks: stacks.yaml
+          output: infra/nginx.generated.conf
+          auto-commit: 'true'
+```
+
+The action commits only a changed `output` as `github-actions[bot]` and pushes to the triggering branch on `origin`. For same-repository pull requests, check out `${{ github.event.pull_request.head.sha }}` so the action can push to the PR branch. Use `check` alone for forks. Leave `auto-commit` off when using `check`.
+
+To run a project-specific check such as `nginx -t`, set `validate: scripts/validate-nginx.sh`. The action runs `bash scripts/validate-nginx.sh <output>` from the checkout root after generation or successful comparison. A nonzero exit stops the action before it stages the file.
+
 | Input | Meaning |
 | --- | --- |
 | `config` | Standalone routes file |
@@ -95,6 +119,8 @@ Verify a tracked output without modifying it.
 | `template` | Local template path, with the embedded template used by default |
 | `output` | Output path within the consumer checkout, default `nginx.generated.conf` |
 | `check` | `false` writes output and `true` verifies exact bytes, default `false` |
+| `validate` | Optional path to a Bash validation script |
+| `auto-commit` | Commit and push a changed output, default `false` |
 
 Supply one source. Paths are relative to the consumer checkout. Stack Compose paths are relative to the stack index. Check mode reports a regeneration command if the output is missing or different.
 
