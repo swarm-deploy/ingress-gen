@@ -190,8 +190,6 @@ bin/ingress-gen nginx generate --stacks examples/routes/stacks.yaml \
 
 The [template contract](docs/nginx.md#template-contract) documents the model available to Go `text/template` and nginx validation expectations.
 
-## Development and release
+## Contributing
 
-Run `make check`, `go test -race ./...`, and `make e2e`. Run the latter against an explicitly initialized disposable Swarm with published ports reachable from the test process. It builds the job image from the checkout.
-
-A version tag builds Linux amd64 and arm64 binaries, publishes `swarmdeployorg/ingress-gen:<tag>` to Docker Hub, and creates a draft GitHub Release for review.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development, testing and release instructions.
