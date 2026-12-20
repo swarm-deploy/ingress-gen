@@ -1,6 +1,14 @@
 # ingress-gen
 
-Generate an nginx HTTP configuration from service routes and publish it to one nginx replica on Docker Swarm. Replacing the export job’s Docker Secret reference reloads nginx through its Unix Control API. The nginx service and the generated configuration do not participate in certificate rotation.
+Generate an nginx HTTP configuration from service routes locally or in CI. On Docker Swarm, a one-shot export job writes the configuration and TLS certificates to a volume shared with one nginx replica. It reloads nginx through the Control API over a Unix socket and exits.
+
+To rotate a certificate, update the job’s Docker Secret reference. The nginx service and generated configuration stay unchanged.
+
+## Update nginx independently
+
+The [Swarm example](examples/swarm/stack.yaml) runs the official nginx image. Neither nginx nor the export job needs access to the Docker socket.
+
+When nginx releases a security fix, set `services.nginx.image` to the patched image in your stack file and redeploy. There’s no need to rebuild a custom proxy image or wait for an `ingress-gen` release.
 
 ## Generate a configuration
 
