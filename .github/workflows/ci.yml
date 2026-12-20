@@ -1,0 +1,109 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.14.0
+          install-mode: goinstall
+      - run: make check
+      - run: go test -race ./...
+      - run: go -C pkg/httproutes test -race ./...
+      - run: git diff --check
+  swarm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Run Docker integration and Swarm checks
+        run: |
+          test "$(docker info --format '{{.Swarm.LocalNodeState}}')" = inactive
+          docker swarm init --advertise-addr 127.0.0.1
+          trap 'docker swarm leave --force' EXIT
+          make e2e
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: implementation
+      - name: Set up independent consumer working tree
+        run: |
+          mkdir -p 'consumer inputs'
+          cp -r implementation/examples/routes/. 'consumer inputs/'
+          printf '{{' > 'consumer inputs/broken.tmpl'
+          printf 'out of date\n' > 'consumer inputs/stale.conf'
+      - uses: ./implementation
+        with:
+          config: consumer inputs/services.yaml
+          output: consumer inputs/default result.conf
+      - uses: ./implementation
+        with:
+          stacks: consumer inputs/stacks.yaml
+          template: consumer inputs/custom.conf.tmpl
+          output: consumer inputs/custom result.conf
+      - uses: ./implementation
+        with:
+          stacks: consumer inputs/stacks.yaml
+          template: consumer inputs/custom.conf.tmpl
+          output: consumer inputs/custom result.conf
+          check: 'true'
+      - uses: ./implementation
+        id: stale
+        continue-on-error: true
+        with:
+          config: consumer inputs/services.yaml
+          output: consumer inputs/stale.conf
+          check: 'true'
+      - uses: ./implementation
+        id: missing
+        continue-on-error: true
+        with:
+          config: consumer inputs/services.yaml
+          output: consumer inputs/missing.conf
+          check: 'true'
+      - uses: ./implementation
+        id: template
+        continue-on-error: true
+        with:
+          config: consumer inputs/services.yaml
+          template: consumer inputs/broken.tmpl
+          output: consumer inputs/default result.conf
+      - uses: ./implementation
+        id: sources
+        continue-on-error: true
+        with:
+          config: consumer inputs/services.yaml
+          compose: consumer inputs/compose.yaml
+          output: consumer inputs/default result.conf
+      - name: Verify action outcomes and output bytes
+        env:
+          STALE: ${{ steps.stale.outcome }}
+          MISSING: ${{ steps.missing.outcome }}
+          TEMPLATE: ${{ steps.template.outcome }}
+          SOURCES: ${{ steps.sources.outcome }}
+        run: |
+          for outcome in "$STALE" "$MISSING" "$TEMPLATE" "$SOURCES"; do
+            test "$outcome" = failure
+          done
+          test ! -e 'consumer inputs/missing.conf'
+          printf 'out of date\n' | cmp - 'consumer inputs/stale.conf'
+          implementation_path=$PWD/implementation
+          (cd implementation && go build -o "$RUNNER_TEMP/ingress-gen" ./cmd/ingress-gen)
+          "$RUNNER_TEMP/ingress-gen" nginx generate --config 'consumer inputs/services.yaml' | cmp - 'consumer inputs/default result.conf'
+          "$RUNNER_TEMP/ingress-gen" nginx generate --stacks 'consumer inputs/stacks.yaml' --template 'consumer inputs/custom.conf.tmpl' | cmp - 'consumer inputs/custom result.conf'
+          git -C "$implementation_path" diff --exit-code

@@ -1,0 +1,47 @@
+services:
+  web_frontend:
+    port: 5173
+    routes:
+      main:
+        url: "https://example.org"
+      www:
+        url: "https://www.example.org"
+      old:
+        url: "http://old.example.org"
+        redirect: "https://example.org"
+      legacy:
+        url: "http://legacy.example.org"
+        redirect: "https://example.org"
+  web_gateway:
+    port: 8000
+    routes:
+      web:
+        url: "https://api.example.org/web"
+        rewrite: "/"
+  seo_content:
+    port: 8000
+    routes:
+      seo:
+        url: "https://api.example.org/seo"
+        rewrite: "/"
+      sitemap:
+        url: "https://example.org/sitemap.xml"
+        pathType: "exact"
+        rewrite: "/sitemaps/sitemap.xml"
+      sitemaps:
+        url: "https://example.org/sitemaps"
+  assistants_gateway:
+    port: 8080
+    routes:
+      webhook:
+        url: "https://api.example.org/tg/as"
+        rewrite: "/"
+  infra-gate_pomerium:
+    port: 8080
+    routes:
+      gate:
+        url: "https://gate.example.org"
+      internal:
+        url: "https://internal.example.org"
+      wildcard:
+        url: "https://*.internal.example.org"

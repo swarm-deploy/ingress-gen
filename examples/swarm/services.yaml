@@ -1,0 +1,6 @@
+services:
+  demo:
+    port: 80
+    routes:
+      site:
+        url: https://example.org

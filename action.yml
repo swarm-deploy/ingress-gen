@@ -1,0 +1,38 @@
+name: Generate nginx configuration
+description: Render or verify an ingress-gen nginx configuration
+inputs:
+  config:
+    description: Path to standalone services YAML
+    required: false
+  compose:
+    description: Path to Compose YAML
+    required: false
+  stacks:
+    description: Path to stacks index YAML
+    required: false
+  template:
+    description: Path to a custom nginx template
+    required: false
+  output:
+    description: Generated configuration path
+    default: nginx.generated.conf
+  check:
+    description: Compare against the output path without writing it
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+    - shell: bash
+      env:
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_COMPOSE: ${{ inputs.compose }}
+        INPUT_STACKS: ${{ inputs.stacks }}
+        INPUT_TEMPLATE: ${{ inputs.template }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+        INPUT_CHECK: ${{ inputs.check }}
+        GOWORK: 'off'
+      run: bash "$GITHUB_ACTION_PATH/scripts/action.sh"

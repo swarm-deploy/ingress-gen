@@ -1,0 +1,17 @@
+stacks:
+  - name: web
+    composeFile: stacks/web.yaml
+    sync:
+      policy: manual
+  - name: seo
+    composeFile: stacks/seo.yaml
+    sync:
+      policy: manual
+  - name: assistants
+    composeFile: stacks/assistants.yaml
+    sync:
+      policy: manual
+  - name: infra-gate
+    composeFile: stacks/infra-gate.yaml
+    sync:
+      policy: manual

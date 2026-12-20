@@ -1,0 +1,9 @@
+services:
+  pomerium:
+    image: nginx:1.31.11-alpine
+    deploy:
+      labels:
+        - "http.port=8080"
+        - "http.routes.gate.url=https://gate.example.org"
+        - "http.routes.internal.url=https://internal.example.org"
+        - "http.routes.wildcard.url=https://*.internal.example.org"

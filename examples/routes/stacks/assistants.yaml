@@ -1,0 +1,8 @@
+services:
+  gateway:
+    image: nginx:1.31.11-alpine
+    deploy:
+      labels:
+        http.port: "8080"
+        http.routes.webhook.url: "https://api.example.org/tg/as"
+        http.routes.webhook.rewrite: "/"

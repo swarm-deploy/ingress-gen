@@ -1,0 +1,19 @@
+services:
+  frontend:
+    image: nginx:1.31.11-alpine
+    deploy:
+      labels:
+        - "http.port=5173"
+        - "http.routes.main.url=https://example.org"
+        - "http.routes.www.url=https://www.example.org"
+        - "http.routes.old.url=http://old.example.org"
+        - "http.routes.old.redirect=https://example.org"
+        - "http.routes.legacy.url=http://legacy.example.org"
+        - "http.routes.legacy.redirect=https://example.org"
+  gateway:
+    image: nginx:1.31.11-alpine
+    deploy:
+      labels:
+        http.port: "8000"
+        http.routes.web.url: "https://api.example.org/web"
+        http.routes.web.rewrite: "/"
