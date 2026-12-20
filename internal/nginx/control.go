@@ -57,24 +57,26 @@ func (c *Control) wait(ctx context.Context) (err error) {
 		tracing.FailSpan(span, err)
 		span.End()
 	}()
-	for {
+	var lastFailure error
+	for ctx.Err() == nil {
 		attempt++
 		status, _, failure := c.request(ctx, http.MethodGet, readinessPath)
 		if failure == nil && status == http.StatusOK {
 			return nil
 		}
-		reason := failure
-		if reason == nil {
-			reason = fmt.Errorf("GET %s returned HTTP %d", readinessPath, status)
-			return reason
+		if failure == nil {
+			return fmt.Errorf("GET %s returned HTTP %d", readinessPath, status)
 		}
-		span.AddEvent("retry", trace.WithAttributes(tracing.Attempt.Int(attempt), tracing.Reason.String(reason.Error())))
+		if ctx.Err() == nil || lastFailure == nil {
+			lastFailure = failure
+		}
+		span.AddEvent("retry", trace.WithAttributes(tracing.Attempt.Int(attempt), tracing.Reason.String(failure.Error())))
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("wait for nginx Control API: %w", errors.Join(ctx.Err(), reason))
 		case <-time.After(waitInterval):
 		}
 	}
+	return fmt.Errorf("wait for nginx Control API: %w", errors.Join(ctx.Err(), lastFailure))
 }
 
 func (c *Control) reload(ctx context.Context, attempt int) (status int, err error) {

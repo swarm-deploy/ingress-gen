@@ -77,8 +77,14 @@ func newFixture(t *testing.T) *fixture {
 	f.node = strings.TrimSpace(f.cli(nil, "info", "--format", "{{.Swarm.NodeID}}"))
 	f.runtime, f.control = f.prefix+"-runtime", f.prefix+"-control"
 	var err error
-	f.network, err = f.docker.Network().CreateSwarmOverlay(ctx, f.prefix)
-	require.NoError(t, err)
+	if os.Getenv("INGRESS_E2E_NETWORK_DRIVER") == "bridge" {
+		// A Swarm-scoped bridge supports the same one-node job checks when
+		// the local Docker kernel cannot create a VXLAN device.
+		f.network = strings.TrimSpace(f.cli(nil, "network", "create", "--driver", "bridge", "--scope", "swarm", f.prefix))
+	} else {
+		f.network, err = f.docker.Network().CreateSwarmOverlay(ctx, f.prefix)
+		require.NoError(t, err)
+	}
 	f.resources = append(f.resources, func(ctx context.Context) error { return f.docker.Network().Delete(ctx, f.network) })
 	for _, name := range []string{f.runtime, f.control} {
 		require.NoError(t, f.docker.Volume().CreateLocal(ctx, name))
@@ -125,7 +131,7 @@ func (f *fixture) config(name, target string, data []byte) *swarm.ConfigReferenc
 	})
 	return &swarm.ConfigReference{
 		ConfigID: id, ConfigName: name,
-		File: &swarm.ConfigReferenceFileTarget{Name: target, Mode: 0444},
+		File: &swarm.ConfigReferenceFileTarget{Name: target, UID: "0", GID: "0", Mode: 0444},
 	}
 }
 
@@ -200,7 +206,9 @@ func (f *fixture) startBackends() {
 	f.t.Helper()
 	for _, name := range []string{"web_frontend", "seo_content", "assistants_gateway", "infra-gate_pomerium"} {
 		id := f.deploy(name, f.backendImage, swarm.ContainerSpec{Env: []string{"BACKEND=" + name}}, false)
-		_, err := f.docker.Service().WaitRunningTasks(f.ctx, id, 1)
+		ctx, cancel := context.WithTimeout(f.ctx, 20*time.Second)
+		_, err := f.docker.Service().WaitRunningTasks(ctx, id, 1)
+		cancel()
 		require.NoError(f.t, err)
 	}
 }
@@ -209,7 +217,7 @@ func (f *fixture) waitJob(id string, previous *swarm.Task, success bool) swarm.T
 	f.t.Helper()
 	var observed swarm.Task
 	last := "no task"
-	require.Eventuallyf(f.t, func() bool {
+	completed := assert.Eventually(f.t, func() bool {
 		state, err := f.docker.Service().Snapshot(f.ctx, id)
 		if err != nil {
 			last = err.Error()
@@ -235,8 +243,9 @@ func (f *fixture) waitJob(id string, previous *swarm.Task, success bool) swarm.T
 			}
 		}
 		return false
-	}, 45*time.Second, 200*time.Millisecond, "job %s did not reach new terminal iteration", id)
+	}, 45*time.Second, 200*time.Millisecond)
 	f.t.Logf("job %s %s", id, last)
+	require.True(f.t, completed, "job %s did not reach new terminal iteration: %s", id, last)
 	if success {
 		require.Equal(f.t, swarm.TaskStateComplete, observed.Status.State)
 		require.Zero(f.t, observed.Status.ContainerStatus.ExitCode)
@@ -254,7 +263,9 @@ type identity struct {
 
 func (f *fixture) identity(id string) identity {
 	f.t.Helper()
-	_, err := f.docker.Service().WaitRunningTasks(f.ctx, id, 1)
+	ctx, cancel := context.WithTimeout(f.ctx, 20*time.Second)
+	defer cancel()
+	_, err := f.docker.Service().WaitRunningTasks(ctx, id, 1)
 	require.NoError(f.t, err)
 	snapshot, err := f.docker.Service().Snapshot(f.ctx, id)
 	require.NoError(f.t, err)
@@ -308,14 +319,18 @@ func serial(resp *http.Response) int64 {
 
 func (f *fixture) awaitHTTPS(path string, cert int64, status int) {
 	f.t.Helper()
-	require.Eventually(f.t, func() bool {
+	last := ""
+	ok := assert.Eventually(f.t, func() bool {
 		resp, err := f.request("https", "api.example.org", path, "GET", "")
 		if err != nil {
+			last = err.Error()
 			return false
 		}
 		defer func() { _ = resp.Body.Close() }()
+		last = fmt.Sprintf("serial=%d status=%d", serial(resp), resp.StatusCode)
 		return serial(resp) == cert && status == resp.StatusCode
-	}, 20*time.Second, 200*time.Millisecond, "HTTPS %s did not serve serial %d and status %d", path, cert, status)
+	}, 20*time.Second, 200*time.Millisecond)
+	require.True(f.t, ok, "HTTPS %s did not serve serial %d and status %d: %s", path, cert, status, last)
 }
 
 func (f *fixture) hold() func() {
@@ -600,4 +615,17 @@ func (f *fixture) checkRoutes() {
 	_, err = io.ReadFull(reader, data)
 	require.NoError(f.t, err)
 	require.Equal(f.t, []byte{0x81, 2, 'o', 'k'}, data)
+}
+
+func TestSwarmUnavailableSocket(t *testing.T) {
+	f := newFixture(t)
+	services, err := source.Standalone("../examples/swarm/services.yaml")
+	require.NoError(t, err)
+	config := f.config("initial", generated, f.render(services, ""))
+	secret := f.secret("cert", f.ca.Issue(t, 101, hostnames...))
+	job := f.startJob(config, secret)
+	task := f.waitJob(job, nil, false)
+	logs := f.cli(nil, "service", "logs", "--raw", task.ID)
+	require.Contains(t, logs, "Unix socket is missing")
+	require.NotContains(t, logs, "BEGIN PRIVATE KEY")
 }
