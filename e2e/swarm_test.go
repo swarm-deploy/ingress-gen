@@ -523,8 +523,20 @@ func TestSwarmJobBeforeNginx(t *testing.T) {
 	config := f.config("initial", generated, f.render(services, ""))
 	secret := f.secret("cert", f.ca.Issue(t, 101, hostnames...))
 	job := f.startJob(config, secret)
-	_, err = f.docker.Service().WaitRunningTasks(f.ctx, job, 1)
-	require.NoError(t, err)
+	// A replicated job targets completion. Its task can already be running
+	// while the desired state differs from a replicated service's RUNNING.
+	require.Eventually(t, func() bool {
+		state, err := f.docker.Service().Snapshot(f.ctx, job)
+		if err != nil {
+			return false
+		}
+		for _, task := range state.Tasks {
+			if task.Status.State == swarm.TaskStateRunning {
+				return true
+			}
+		}
+		return false
+	}, 15*time.Second, 100*time.Millisecond, "export task did not start before nginx")
 	nginxID := f.startNginx()
 	f.waitJob(job, nil, true)
 	f.awaitHTTPS("/unmatched", 101, 404)
