@@ -10,6 +10,18 @@ The [Swarm example](examples/swarm/stack.yaml) runs the official nginx image. Ne
 
 When nginx releases a security fix, set `services.nginx.image` to the patched image in your stack file and redeploy. There’s no need to rebuild a custom proxy image or wait for an `ingress-gen` release.
 
+## Comparison with nginx-proxy and Traefik
+
+| | ingress-gen + nginx | [nginx-proxy](https://github.com/nginx-proxy/nginx-proxy) (bundled image) | [Traefik](https://doc.traefik.io/traefik/reference/install-configuration/providers/swarm/) (Swarm provider) |
+| --- | --- | --- | --- |
+| Route source | YAML or `deploy.labels` in Compose files | Container environment variables such as `VIRTUAL_HOST` | Labels on deployed Swarm services |
+| How routes change | Generate, review and deploy the nginx config | `docker-gen` reloads nginx on container starts and stops | Traefik polls Swarm for changes |
+| Docker API access for discovery | None | `docker-gen` reads the Docker Engine API | Traefik queries a Swarm manager |
+| Long-running processes | nginx | nginx and `docker-gen` | Traefik |
+| Proxy security updates | Update the official nginx image | Update or rebuild the bundled image | Update the Traefik image |
+
+nginx-proxy also supports [separate containers](https://github.com/nginx-proxy/nginx-proxy/blob/main/docs/README.md#separate-containers) so you can update nginx independently. Only `docker-gen` needs Docker API access in that setup.
+
 ## Generate a configuration
 
 ```sh
