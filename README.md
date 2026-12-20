@@ -96,9 +96,7 @@ docker config create ingress-demo-routes-a /tmp/ingress-demo.conf
 
 cert_dir=$(mktemp -d)
 bash examples/swarm/cert.sh "$cert_dir" a 101
-bash examples/swarm/cert.sh "$cert_dir" b 102
 docker secret create ingress-demo-cert-a "$cert_dir/a.pem"
-docker secret create ingress-demo-cert-b "$cert_dir/b.pem"
 
 export INGRESS_NODE_ID=$(docker info --format '{{.Swarm.NodeID}}')
 docker stack deploy --resolve-image never -c examples/swarm/stack.yaml ingress_demo
@@ -109,21 +107,9 @@ After the export task completes, the request returns the demo nginx welcome page
 
 ```sh
 curl --cacert "$cert_dir/ca.pem" --resolve example.org:443:127.0.0.1 https://example.org/
-openssl s_client -connect 127.0.0.1:443 -servername example.org \
-  -verify_hostname example.org -verify_return_error -CAfile "$cert_dir/ca.pem" </dev/null |
-  openssl x509 -noout -serial
-
-docker service update --secret-rm ingress-demo-cert-a \
-  --secret-add source=ingress-demo-cert-b,target=default.pem,mode=0400 \
-  ingress_demo_export
-docker service ps ingress_demo_export
-
-openssl s_client -connect 127.0.0.1:443 -servername example.org \
-  -verify_hostname example.org -verify_return_error -CAfile "$cert_dir/ca.pem" </dev/null |
-  openssl x509 -noout -serial
 ```
 
-The two probes report serial `65` and `66` in hexadecimal. Update only the Docker Config reference to apply new routes while retaining the current Secret reference. Set `INGRESS_SECRET_NAME` and `INGRESS_CONFIG_NAME` to the active external names before a later stack deploy.
+Update only the Docker Config reference to apply new routes while retaining the current Secret reference. To rotate TLS without restarting nginx, replace the export job's Secret reference and start a new job iteration. See [certificate rotation](docs/nginx.md#certificate-rotation) for the complete example. Set `INGRESS_SECRET_NAME` and `INGRESS_CONFIG_NAME` to the active external names before a later stack deploy.
 
 On a node move, place nginx and the export job on the new node and start a fresh job iteration to populate its local volume. The [runtime documentation](docs/nginx.md#job-lifecycle) covers atomic activation, deadlines, rollback and recovery.
 
