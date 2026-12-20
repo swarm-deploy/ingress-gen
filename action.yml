@@ -25,7 +25,7 @@ runs:
     - uses: actions/setup-go@v6
       with:
         go-version-file: ${{ github.action_path }}/go.mod
-        cache-dependency-path: ${{ github.action_path }}/go.sum
+        cache: false
     - shell: bash
       env:
         INPUT_CONFIG: ${{ inputs.config }}
